@@ -1271,16 +1271,38 @@ if D and D.RegisterMicroButton and not _G.JournalProgressionMicroButton then
 		GameTooltip:Show()
 	end)
 	btn:SetScript("OnLeave", function () GameTooltip:Hide() end)
+	-- the lighter art drawn over the one showing (normal or pressed), exactly on it: not added to it, and not
+	-- moved by the pressed offset (which showed two)
+	local function alignHighlight(self)
+		local hl = self:GetHighlightTexture()
+		local shown = (self:GetButtonState() == "PUSHED") and self:GetPushedTexture() or self:GetNormalTexture()
+		if not (hl and shown) then return end
+		hl:SetBlendMode("BLEND")
+		hl:ClearAllPoints()
+		-- (the pressed art sits one art pixel lower right: half a pixel at the button's size)
+		local d = (self:GetButtonState() == "PUSHED") and 0.5 or 0
+		hl:SetPoint("TOPLEFT", shown, "TOPLEFT", d, -d)
+		hl:SetPoint("BOTTOMRIGHT", shown, "BOTTOMRIGHT", d, -d)
+	end
+	btn:HookScript("OnEnter", function (self)
+		alignHighlight(self)
+		if J.Debounce then J.Debounce("progression-micro-hl", 0.01, function () alignHighlight(self) end) end
+	end)
 
 	D.RegisterMicroButton(btn, { after = "LFD", label = "Progression",
 		art = { Up = cell(1), Down = cell(2), Mouseover = cell(3), Disabled = cell(4) } })
 
-	-- Pressed while the journal shows the tab, as the stock buttons are while their window is open.
-	local function sync()
+	-- Pressed while the journal shows the tab, as the stock buttons are while their window is open: locked
+	-- (so letting go of the mouse doesn't undo it), and checked a moment later, once the Journal has switched.
+	local function apply()
 		local on = JournalFrame and JournalFrame:IsShown() and J.view and J.view.section == "progression"
-		btn:SetButtonState(on and "PUSHED" or "NORMAL")
+		if on then btn:SetButtonState("PUSHED", 1) else btn:SetButtonState("NORMAL") end
+	end
+	local function sync()
+		if J.Debounce then J.Debounce("progression-micro", 0.05, apply) else apply() end
 	end
 	hooksecurefunc(J, "Show", sync)
+	if J.ToggleSection then hooksecurefunc(J, "ToggleSection", sync) end
 	if JournalFrame then
 		JournalFrame:HookScript("OnShow", sync)
 		JournalFrame:HookScript("OnHide", sync)
